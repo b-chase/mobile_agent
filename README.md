@@ -1,0 +1,156 @@
+# mobile_agent — bridge to long-running agents from your phone
+
+Engage with `claude`, `codex`, `aider`, etc. running in tmux on your home box from your phone — over a private Tailscale network, with push notifications via self-hosted ntfy. No third-party server sees your prompts or code.
+
+## Architecture
+
+```
+┌──── Phone (Tailscale client) ─────┐
+│  ntfy app  → push                 │
+│  Browser   → PWA (chat/tail/send) │
+│  Blink/Termux → ssh+tmux attach   │
+└─────────────┬─────────────────────┘
+              │ WireGuard (Tailscale)
+┌─────────────┴─────────────────────┐
+│ Home box                          │
+│  • tailscaled + tailscale serve   │
+│  • tmux: one session per project  │
+│  • bridge/ FastAPI service :8787  │
+│  • ntfy in Docker        :8080    │
+│  • Claude hooks → curl ntfy       │
+│  • watcher.timer (Codex/Aider)    │
+│  • digest.timer (hourly summary)  │
+└───────────────────────────────────┘
+```
+
+## One-time setup on the box
+
+### 1. Tailscale
+
+```bash
+# install per https://tailscale.com/download/linux
+sudo tailscale up
+sudo tailscale set --ssh                       # so you can ssh in from the phone
+# enable MagicDNS in the admin console; your box is now <hostname>.<tailnet>.ts.net
+```
+
+### 2. Python deps + token
+
+```bash
+cd ~/projects/mobile_agent
+python3 -m venv .venv
+.venv/bin/pip install -e .
+
+mkdir -p ~/.config/agent-bridge
+head -c 32 /dev/urandom | base64 > ~/.config/agent-bridge/token
+chmod 600 ~/.config/agent-bridge/token
+```
+
+### 3. ntfy
+
+```bash
+cd deploy
+docker compose up -d
+# follow deploy/ntfy-bootstrap.md to create the admin user, mint a token, and
+# put NTFY_TOKEN into ~/.config/agent-bridge/env
+```
+
+### 4. systemd units
+
+See [`systemd/install.md`](systemd/install.md). TL;DR: `loginctl enable-linger`, link the unit files, `daemon-reload`, enable+start.
+
+### 5. Tailscale Serve (TLS on the tailnet)
+
+```bash
+# Bridge on /  ; ntfy on /ntfy/. Tailscale handles HTTPS certs automatically.
+sudo tailscale serve --bg --https=443 --set-path=/      http://127.0.0.1:8787
+sudo tailscale serve --bg --https=443 --set-path=/ntfy  http://127.0.0.1:8080
+sudo tailscale serve status   # confirm: serve only, no funnel
+```
+
+Phone can now reach `https://<box>.<tailnet>.ts.net/` (PWA) and `https://<box>.<tailnet>.ts.net/ntfy/agents` (push topic).
+
+### 6. Claude Code hooks
+
+Merge [`docs/claude-hooks.json`](docs/claude-hooks.json) into `~/.claude/settings.json`. Make sure the env file has the ntfy URL/token:
+
+```bash
+cat >> ~/.config/agent-bridge/env <<EOF
+AGENT_BRIDGE_NTFY_URL=http://127.0.0.1:8080/agents
+AGENT_BRIDGE_NTFY_TOKEN=tk_xxx_from_ntfy_token_add
+EOF
+```
+
+Hooks run from Claude Code's process, so they need the env vars exported in the shell that launches `claude` — either source the env file from your `~/.bashrc` / `~/.zshrc` or wrap `claude` in a script. The same `~/.config/agent-bridge/env` file is consumed by all three systemd units (see [`systemd/install.md`](systemd/install.md)) — single source of truth.
+
+## Daily use
+
+### Start an agent under tmux
+
+```bash
+~/projects/mobile_agent/bin/agent-start my-project claude
+~/projects/mobile_agent/bin/agent-start other-project codex
+tmux ls                       # see what's running
+tmux attach -t my-project     # local attach
+```
+
+### From the phone
+
+- **Chat / tail / send**: Open `https://<box>.<tailnet>.ts.net/` in Safari/Chrome. Paste your bearer token (one time; stored in localStorage). Tap a session → see the live tail, type a message, tap send. Use the key buttons (Esc, Ctrl-C, ↑, y, n, …) for TUI prompts. Add to home screen for app-like UX.
+- **Push**: Install the [ntfy](https://ntfy.sh/) app, set Default Server to `https://<box>.<tailnet>.ts.net/ntfy`, sign in, subscribe to topic `agents`. You'll get pinged when Claude needs input or finishes a turn, and when a non-Claude agent has been idle at a prompt for >2 min.
+- **Hourly digest**: Push notification each hour 08:00–23:00 with a 3-bullet summary per session (uses `claude -p` headless on the box).
+- **Terminal escape hatch**:
+  - **iOS — Blink Shell**: Add a host (`~`) named `box` with the tailnet hostname, paste your SSH key. `mosh box` then `tmux attach -t my-project`.
+  - **Android — Termux**: `pkg install openssh tmux`, then install the Tailscale Android app, sign in, then `ssh box.<tailnet>.ts.net` and `tmux attach`.
+
+## API
+
+All endpoints (except `/healthz`) require `Authorization: Bearer <token>`.
+
+| Method | Path                          | Body / params                          | Returns                                |
+| ------ | ----------------------------- | -------------------------------------- | -------------------------------------- |
+| GET    | `/healthz`                    | —                                      | `{"status":"ok"}`                      |
+| GET    | `/sessions`                   | —                                      | `[{name, attached, activity_unix, windows}]` |
+| GET    | `/sessions/{name}/tail`       | `?lines=200` (1–5000)                  | `{session, text, lines}`               |
+| POST   | `/sessions/{name}/send`       | `{text, press_enter?:true}`            | 204                                    |
+| POST   | `/sessions/{name}/key`        | `{keys:["Escape","C-c","Up",…]}`       | 204                                    |
+| GET    | `/digest`                     | —                                      | `{summaries:{name:"…"}}`               |
+
+## Verification (end-to-end)
+
+1. Phone on cellular only, browse `https://<box>.<tailnet>.ts.net/` → PWA loads, paste token, sessions list shows.
+2. From the phone, send a message to a tmux session → watch it appear and the agent respond on the box.
+3. Trigger a Claude permission prompt → push lands on phone within seconds.
+4. Stop the bridge: `systemctl --user stop bridge.service` → API returns connection refused (loud failure, no fallback).
+5. SSH from Blink/Termux over Tailscale → `tmux attach -t my-project`.
+6. Wait an hour with an agent running → digest push arrives.
+
+## Layout
+
+```
+bin/agent-start            # tmux session wrapper
+bridge/
+  app.py                   # FastAPI service
+  tmux.py                  # subprocess wrappers around tmux CLI
+  digest.py                # claude -p headless summarizer
+  watcher.py               # idle-prompt detector for non-Claude agents
+  config.py                # token/env loading (loud failure on missing token)
+  static/                  # PWA (no build step)
+deploy/
+  docker-compose.yml       # ntfy
+  ntfy-bootstrap.md
+systemd/
+  bridge.service           # uvicorn under systemd --user
+  watcher.{service,timer}  # 30s tick
+  digest.{service,timer}   # hourly waking-hours summary
+  install.md
+docs/
+  claude-hooks.json        # merge into ~/.claude/settings.json
+```
+
+## Design notes
+
+- **tmux is the universal control plane.** Every agent (Claude, Codex, Aider, plain shell) speaks `send-keys` and `capture-pane`. The bridge stays agent-agnostic.
+- **No silent fallbacks.** The bridge fails loudly on every error path (missing token, tmux server down, missing session, ntfy 5xx) so bugs don't hide.
+- **Two factors of auth on the API**: Tailscale ACL (network) + bearer token (application). Both are required.
+- **No third party in the data path.** Tailscale is an E2E WireGuard mesh; ntfy and the bridge are self-hosted and bound to loopback, fronted by Tailscale Serve.

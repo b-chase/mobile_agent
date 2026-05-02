@@ -1,0 +1,15 @@
+[Unit]
+Description=agent-bridge HTTP API (FastAPI/uvicorn) over tmux
+After=default.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/mobile_agent
+EnvironmentFile=-%h/.config/agent-bridge/env
+ExecStart=%h/projects/mobile_agent/.venv/bin/uvicorn bridge.app:app \
+    --host 127.0.0.1 --port 8787 --no-access-log
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

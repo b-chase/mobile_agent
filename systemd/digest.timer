@@ -1,0 +1,11 @@
+[Unit]
+Description=Push hourly agent activity digest (waking hours only)
+
+[Timer]
+# Hourly between 08:00 and 23:00 local time. Adjust to taste.
+OnCalendar=*-*-* 08..23:00:00
+Persistent=false
+Unit=digest.service
+
+[Install]
+WantedBy=timers.target

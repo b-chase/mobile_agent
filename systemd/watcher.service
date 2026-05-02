@@ -1,0 +1,8 @@
+[Unit]
+Description=agent-bridge idle-prompt watcher (one shot)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/mobile_agent
+EnvironmentFile=-%h/.config/agent-bridge/env
+ExecStart=%h/projects/mobile_agent/.venv/bin/python -m bridge.watcher

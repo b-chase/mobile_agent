@@ -1,0 +1,15 @@
+[Unit]
+Description=agent-bridge hourly digest push (one shot)
+After=bridge.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-%h/.config/agent-bridge/env
+ExecStart=/bin/sh -c '\
+  set -eu; \
+  TOKEN="$(cat %h/.config/agent-bridge/token)"; \
+  SUMMARY="$(curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/digest \
+    | python3 -c "import json,sys; d=json.load(sys.stdin)[\"summaries\"]; print(\"\\n\\n\".join(f\"=== {k} ===\\n{v}\" for k,v in d.items()) or \"(no sessions)\")")"; \
+  HEADERS="-H Title:agents-hourly-digest -H Priority:low -H Tags:bar_chart"; \
+  if [ -n "${AGENT_BRIDGE_NTFY_TOKEN:-}" ]; then HEADERS="$HEADERS -H Authorization:Bearer\\ $AGENT_BRIDGE_NTFY_TOKEN"; fi; \
+  printf "%s" "$SUMMARY" | curl -fsS $HEADERS --data-binary @- "${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}"'

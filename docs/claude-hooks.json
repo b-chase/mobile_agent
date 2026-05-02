@@ -1,0 +1,25 @@
+{
+  "_comment": "Merge into ~/.claude/settings.json. Uses two env vars from ~/.config/agent-bridge/env: AGENT_BRIDGE_NTFY_URL and AGENT_BRIDGE_NTFY_TOKEN. The hook commands are intentionally pure shell so they don't depend on the bridge service being up.",
+  "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set -eu; URL=\"${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}\"; AUTH=\"\"; [ -n \"${AGENT_BRIDGE_NTFY_TOKEN:-}\" ] && AUTH=\"-H Authorization:Bearer ${AGENT_BRIDGE_NTFY_TOKEN}\"; MSG=$(jq -r '.message // \"Claude needs your input\"'); curl -fsS $AUTH -H 'Title: Claude needs input' -H 'Tags: bell' -H 'Priority: high' -d \"$MSG\" \"$URL\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "set -eu; URL=\"${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}\"; AUTH=\"\"; [ -n \"${AGENT_BRIDGE_NTFY_TOKEN:-}\" ] && AUTH=\"-H Authorization:Bearer ${AGENT_BRIDGE_NTFY_TOKEN}\"; curl -fsS $AUTH -H 'Title: Claude finished' -H 'Tags: white_check_mark' -H 'Priority: default' -d 'Agent finished its turn' \"$URL\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+# Self-hosted ntfy for push notifications.
+# Bound to 127.0.0.1 only — Tailscale Serve fronts it on the tailnet.
+# Topic ACLs are intentionally permissive (single-user / private network).
+
+services:
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: agent-ntfy
+    command: ["serve"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      TZ: "UTC"
+      NTFY_BASE_URL: "http://127.0.0.1:8080"
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: "/var/cache/ntfy/cache.db"
+      NTFY_AUTH_FILE: "/var/lib/ntfy/auth.db"
+      NTFY_AUTH_DEFAULT_ACCESS: "deny-all"
+      NTFY_ATTACHMENT_CACHE_DIR: "/var/cache/ntfy/attachments"
+      NTFY_KEEPALIVE_INTERVAL: "45s"
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+      - ntfy-lib:/var/lib/ntfy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/v1/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  ntfy-cache:
+  ntfy-lib:

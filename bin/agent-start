@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# agent-start <project> <claude|codex|aider|shell>
+#
+# Creates a tmux session named after the project (if missing) and opens a
+# window for the requested agent in the project's directory.
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+    echo "usage: agent-start <project> <claude|codex|aider|shell>" >&2
+    exit 64
+fi
+
+project="$1"
+agent="$2"
+
+projects_root="${AGENT_PROJECTS_ROOT:-$HOME/projects}"
+project_dir="$projects_root/$project"
+
+if [[ ! -d "$project_dir" ]]; then
+    echo "error: project dir does not exist: $project_dir" >&2
+    exit 66
+fi
+
+case "$agent" in
+    claude) cmd="claude" ;;
+    codex)  cmd="codex" ;;
+    aider)  cmd="aider" ;;
+    shell)  cmd="${SHELL:-/bin/bash}" ;;
+    *)
+        echo "error: unknown agent '$agent' (expected claude|codex|aider|shell)" >&2
+        exit 64
+        ;;
+esac
+
+session="$project"
+
+if ! tmux has-session -t "=$session" 2>/dev/null; then
+    tmux new-session -ds "$session" -c "$project_dir" -n "$agent" "$cmd"
+    echo "started session '$session' window '$agent'"
+    exit 0
+fi
+
+if tmux list-windows -t "=$session" -F '#{window_name}' | grep -qx "$agent"; then
+    echo "session '$session' already has window '$agent' — attach with: tmux attach -t $session" >&2
+    exit 0
+fi
+
+tmux new-window -t "=$session" -c "$project_dir" -n "$agent" "$cmd"
+echo "added window '$agent' to existing session '$session'"
