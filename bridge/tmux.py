@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from dataclasses import dataclass
+
+from .config import SEND_ENTER_DELAY_SECS
 
 
 class TmuxError(RuntimeError):
@@ -28,6 +31,14 @@ class Session:
     attached: bool
     activity_unix: int
     windows: int
+
+
+def _session_target(name: str) -> str:
+    return f"={name}"
+
+
+def _pane_target(name: str) -> str:
+    return name
 
 
 def list_sessions() -> list[Session]:
@@ -57,26 +68,56 @@ def list_sessions() -> list[Session]:
 
 def session_exists(name: str) -> bool:
     try:
-        _run(["has-session", "-t", f"={name}"])
+        _run(["has-session", "-t", _session_target(name)])
         return True
     except TmuxError:
         return False
 
 
-def capture_pane(target: str, lines: int = 200) -> str:
+def capture_pane(session_name: str, lines: int = 200) -> str:
     if lines <= 0:
         raise ValueError("lines must be positive")
-    return _run(["capture-pane", "-t", target, "-p", "-S", f"-{lines}"])
+    return _run([
+        "capture-pane",
+        "-t",
+        _pane_target(session_name),
+        "-p",
+        "-S",
+        f"-{lines}",
+    ])
 
 
-def send_text(target: str, text: str, press_enter: bool = True) -> None:
+def send_text(session_name: str, text: str, press_enter: bool = True) -> None:
     # `-l` = literal: do not interpret keynames in `text`.
+    target = _pane_target(session_name)
     _run(["send-keys", "-t", target, "-l", "--", text])
     if press_enter:
+        if SEND_ENTER_DELAY_SECS > 0:
+            time.sleep(SEND_ENTER_DELAY_SECS)
         _run(["send-keys", "-t", target, "Enter"])
 
 
-def send_keys(target: str, keys: list[str]) -> None:
+def send_keys(session_name: str, keys: list[str]) -> None:
     if not keys:
         raise ValueError("keys list must be non-empty")
-    _run(["send-keys", "-t", target, *keys])
+    _run(["send-keys", "-t", _pane_target(session_name), *keys])
+
+
+def open_hc_command_center(session_name: str) -> None:
+    _run([
+        "new-window",
+        "-t",
+        _pane_target(session_name),
+        "-n",
+        "hc-command-center",
+        "hc cc",
+    ])
+
+
+def detach_clients(session_name: str) -> None:
+    try:
+        _run(["detach-client", "-s", _pane_target(session_name)])
+    except TmuxError as e:
+        if "no clients" in str(e).lower():
+            return
+        raise

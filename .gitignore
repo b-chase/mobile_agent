@@ -2,9 +2,24 @@ __pycache__/
 *.pyc
 .venv/
 .env
+.env.*
 *.egg-info/
 dist/
 build/
 .pytest_cache/
 .ruff_cache/
 node_modules/
+
+# OS / editor cruft
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Local-only artifacts
+*.sqlite
+*.sqlite3
+*.db
+
+# Uploads from the PWA — phone screenshots; never committed.
+screenshots/

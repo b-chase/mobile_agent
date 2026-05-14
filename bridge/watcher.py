@@ -21,10 +21,9 @@ import sys
 import time
 from dataclasses import dataclass
 
-import httpx
-
 from . import tmux
-from .config import NTFY_TOKEN, NTFY_URL, SNAPSHOT_DIR
+from .config import SNAPSHOT_DIR
+from .notify import post_ntfy
 
 IDLE_SECS = int(os.environ.get("AGENT_BRIDGE_IDLE_SECS", "120"))
 CAPTURE_LINES = int(os.environ.get("AGENT_BRIDGE_CAPTURE_LINES", "60"))
@@ -80,14 +79,6 @@ def _last_nonblank_line(text: str) -> str:
     return ""
 
 
-def _post_ntfy(title: str, body: str) -> None:
-    headers = {"Title": title, "Tags": "hourglass_flowing_sand", "Priority": "default"}
-    if NTFY_TOKEN:
-        headers["Authorization"] = f"Bearer {NTFY_TOKEN}"
-    resp = httpx.post(NTFY_URL, content=body.encode("utf-8"), headers=headers, timeout=10.0)
-    resp.raise_for_status()
-
-
 def check_session(session_name: str, *, now: float | None = None) -> bool:
     """Returns True if a notification was sent for this session."""
     now = now or time.time()
@@ -110,9 +101,10 @@ def check_session(session_name: str, *, now: float | None = None) -> bool:
     if not PROMPT_RE.search(last):
         return False
 
-    _post_ntfy(
+    post_ntfy(
         title=f"agent waiting: {session_name}",
         body=f"idle ≥ {IDLE_SECS}s at:\n{last[-200:]}",
+        tags="hourglass_flowing_sand",
     )
     _save_state(path, SessionState(hash=digest, first_seen=prev.first_seen, notified=True))
     return True

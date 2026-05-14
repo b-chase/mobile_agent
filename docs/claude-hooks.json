@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "set -eu; URL=\"${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}\"; AUTH=\"\"; [ -n \"${AGENT_BRIDGE_NTFY_TOKEN:-}\" ] && AUTH=\"-H Authorization:Bearer ${AGENT_BRIDGE_NTFY_TOKEN}\"; MSG=$(jq -r '.message // \"Claude needs your input\"'); curl -fsS $AUTH -H 'Title: Claude needs input' -H 'Tags: bell' -H 'Priority: high' -d \"$MSG\" \"$URL\""
+            "command": "set -eu; URL=\"${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}\"; MSG=$(jq -r '.message // \"Claude needs your input\"'); if [ -n \"${AGENT_BRIDGE_NTFY_TOKEN:-}\" ]; then curl -fsS -H \"Authorization: Bearer ${AGENT_BRIDGE_NTFY_TOKEN}\" -H 'Title: Claude needs input' -H 'Tags: bell' -H 'Priority: high' -d \"$MSG\" \"$URL\"; else curl -fsS -H 'Title: Claude needs input' -H 'Tags: bell' -H 'Priority: high' -d \"$MSG\" \"$URL\"; fi"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "set -eu; URL=\"${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}\"; AUTH=\"\"; [ -n \"${AGENT_BRIDGE_NTFY_TOKEN:-}\" ] && AUTH=\"-H Authorization:Bearer ${AGENT_BRIDGE_NTFY_TOKEN}\"; curl -fsS $AUTH -H 'Title: Claude finished' -H 'Tags: white_check_mark' -H 'Priority: default' -d 'Agent finished its turn' \"$URL\""
+            "command": "set -eu; URL=\"${AGENT_BRIDGE_NTFY_URL:-http://127.0.0.1:8080/agents}\"; if [ -n \"${AGENT_BRIDGE_NTFY_TOKEN:-}\" ]; then curl -fsS -H \"Authorization: Bearer ${AGENT_BRIDGE_NTFY_TOKEN}\" -H 'Title: Claude finished' -H 'Tags: white_check_mark' -H 'Priority: default' -d 'Agent finished its turn' \"$URL\"; else curl -fsS -H 'Title: Claude finished' -H 'Tags: white_check_mark' -H 'Priority: default' -d 'Agent finished its turn' \"$URL\"; fi"
           }
         ]
       }

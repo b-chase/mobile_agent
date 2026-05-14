@@ -22,6 +22,13 @@ NTFY_URL = os.environ.get("AGENT_BRIDGE_NTFY_URL", "http://127.0.0.1:8080/agents
 # Optional bearer token for ntfy (recommended; required if NTFY_AUTH_DEFAULT_ACCESS=deny-all).
 NTFY_TOKEN = os.environ.get("AGENT_BRIDGE_NTFY_TOKEN", "")
 
+# Systemd user services do not necessarily inherit interactive shell PATH setup
+# such as nvm. Set this to `command -v claude` if claude is not globally visible.
+CLAUDE_BIN = os.environ.get("AGENT_BRIDGE_CLAUDE_BIN", "claude")
+
+# TUIs such as Codex can miss an immediate Enter after rapid literal input.
+SEND_ENTER_DELAY_SECS = float(os.environ.get("AGENT_BRIDGE_SEND_ENTER_DELAY_SECS", "0.08"))
+
 
 def load_token() -> str:
     if not TOKEN_PATH.exists():
