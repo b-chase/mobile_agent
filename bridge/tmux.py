@@ -100,7 +100,13 @@ def send_text(session_name: str, text: str, press_enter: bool = True) -> None:
 def send_keys(session_name: str, keys: list[str]) -> None:
     if not keys:
         raise ValueError("keys list must be non-empty")
-    _run(["send-keys", "-t", _pane_target(session_name), *keys])
+    # `--` separates user-supplied keys from tmux's own option parsing.
+    # Without it, a key like "-X" would be parsed as a `send-keys` flag and
+    # could invoke copy-mode commands (e.g. `copy-pipe`) that execute
+    # arbitrary shell — privilege escalation past the documented "token
+    # holder can type into a pane" threat model. `send_text` already uses
+    # this guard on the literal-text path.
+    _run(["send-keys", "-t", _pane_target(session_name), "--", *keys])
 
 
 def open_hc_command_center(session_name: str) -> None:

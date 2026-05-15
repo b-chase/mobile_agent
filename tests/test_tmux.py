@@ -33,7 +33,18 @@ class TmuxTargetTests(TestCase):
         with patch.object(tmux, "_run") as run:
             tmux.send_keys("proj", ["Escape"])
 
-        run.assert_called_once_with(["send-keys", "-t", "proj", "Escape"])
+        run.assert_called_once_with(["send-keys", "-t", "proj", "--", "Escape"])
+
+    def test_send_keys_isolates_user_keys_from_tmux_flag_parsing(self) -> None:
+        # Regression for the `tmux send-keys -X copy-pipe` flag-injection
+        # path. Even a hostile key like "-X" must arrive as a positional
+        # argument (after `--`), not as a tmux flag.
+        with patch.object(tmux, "_run") as run:
+            tmux.send_keys("proj", ["-X", "copy-pipe", "rm -rf /"])
+
+        run.assert_called_once_with(
+            ["send-keys", "-t", "proj", "--", "-X", "copy-pipe", "rm -rf /"]
+        )
 
     def test_open_hc_command_center_opens_tmux_window(self) -> None:
         with patch.object(tmux, "_run") as run:

@@ -27,7 +27,18 @@ SCREENSHOT_ALLOWED_TYPES = frozenset({
     "image/png", "image/jpeg", "image/webp", "image/heic", "image/heif", "image/gif",
 })
 
-app = FastAPI(title="agent-bridge", version="0.1.0")
+# Disable the default `/docs`, `/redoc`, and `/openapi.json` surfaces. The
+# bridge has exactly one client (the bundled PWA), so a public schema
+# endpoint serves nobody except a casual prober. The README + this source
+# file are the API reference. Setting these to None contracts the
+# documented "all endpoints except /healthz require auth" invariant.
+app = FastAPI(
+    title="agent-bridge",
+    version="0.1.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
 
 
 class SessionOut(BaseModel):
@@ -149,7 +160,9 @@ def get_digest() -> DigestOut:
 
 
 class ScreenshotOut(BaseModel):
-    path: str
+    # Deliberately no absolute `path` field — the server-side filesystem
+    # layout is none of the client's business and shouldn't appear in an
+    # API response that might be logged or screenshotted.
     name: str
     bytes: int
 
@@ -192,7 +205,7 @@ async def post_screenshot(file: UploadFile = File(...)) -> ScreenshotOut:
         path = SCREENSHOTS_DIR / name
         i += 1
     path.write_bytes(body)
-    return ScreenshotOut(path=str(path), name=name, bytes=len(body))
+    return ScreenshotOut(name=name, bytes=len(body))
 
 
 def _ext_for_content_type(ct: str | None) -> str:

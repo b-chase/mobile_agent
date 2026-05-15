@@ -129,7 +129,7 @@ All endpoints (except `/healthz`) require `Authorization: Bearer <token>`.
 | POST   | `/sessions/{name}/send`       | `{text, press_enter?:true}`            | 204                                    |
 | POST   | `/sessions/{name}/key`        | `{keys:["Escape","C-c","Up",…]}`       | 204                                    |
 | GET    | `/digest`                     | —                                      | `{summaries:{name:"…"}}`               |
-| POST   | `/screenshots`                | `multipart/form-data; file=…`          | 201 `{path, name, bytes}`              |
+| POST   | `/screenshots`                | `multipart/form-data; file=…`          | 201 `{name, bytes}`                    |
 | GET    | `/screenshots`                | —                                      | `[{name, bytes, mtime_unix}]`          |
 
 ## Verification (end-to-end)
