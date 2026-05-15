@@ -124,7 +124,7 @@ All endpoints (except `/healthz`) require `Authorization: Bearer <token>`.
 | Method | Path                          | Body / params                          | Returns                                |
 | ------ | ----------------------------- | -------------------------------------- | -------------------------------------- |
 | GET    | `/healthz`                    | —                                      | `{"status":"ok"}`                      |
-| GET    | `/sessions`                   | —                                      | `[{name, attached, activity_unix, windows, …}]` |
+| GET    | `/sessions`                   | —                                      | `[{name, attached, activity_unix, windows, hc_*?}]` (hc_* populated when [hero_code](#hero_code) is installed) |
 | GET    | `/sessions/{name}/tail`       | `?lines=200` (1–5000)                  | `{session, text, lines}`               |
 | POST   | `/sessions/{name}/send`       | `{text, press_enter?:true}`            | 204                                    |
 | POST   | `/sessions/{name}/key`        | `{keys:["Escape","C-c","Up",…]}`       | 204                                    |
@@ -177,6 +177,27 @@ tests/                     # pytest, run from .venv
 - **No third party in the data path.** Tailscale is an E2E WireGuard mesh; ntfy and the bridge are self-hosted and bound to loopback, fronted by Tailscale Serve.
 
 See [`docs/roadmap.md`](docs/roadmap.md) for planned interaction-fidelity and setup-hardening work.
+
+## Optional integrations
+
+### `hero_code`
+
+If you also run [`hero_code`](https://github.com/b-chase/hero_code) — a sibling
+tool that spawns named tmux agent sessions and tracks them in
+`~/.local/state/hero_code/sessions.json` — the bridge will pick up the state
+file automatically and enrich the `/sessions` response with extra fields:
+`hc_number`, `hc_name`, `hc_harness`, `hc_state`, `hc_directory`, `hc_focus`.
+The PWA's session cards render these when present (so an `hc`-launched session
+shows e.g. `#3 · claude · running · /home/you/projects/foo` instead of just
+the bare tmux session name).
+
+The session detail view also offers an **Open hc cc** button (under the
+keystrokes drawer) that opens hero_code's command center in a new tmux
+window. If `hc` isn't on the bridge service's PATH the new window will show
+`hc: command not found` — no bridge-side error, just an unhelpful window.
+
+No setup needed on the bridge side. Either install hero_code or ignore the
+integration entirely; the `hc_*` fields simply stay null when absent.
 
 ## License
 
